@@ -1,0 +1,1381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>截面切割演示器 · 三点定面 · 组合体</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html,body { height:100%; font-family:"Microsoft YaHei","PingFang SC","Helvetica Neue",sans-serif; background:#f5f6f8; color:#1e293b; }
+#app { display:flex; height:100vh; }
+#viewer { flex:1; position:relative; min-width:0; }
+#panel { width:320px; background:#ffffff; border-left:1px solid #e2e8f0; padding:20px 18px; overflow-y:auto; }
+h1 { font-size:16px; font-weight:500; margin-bottom:4px; }
+.sub { font-size:12px; color:#64748b; margin-bottom:12px; line-height:1.6; }
+.sec { font-size:13px; color:#334155; font-weight:500; margin:16px 0 6px; }
+label { font-size:12px; color:#475569; display:block; }
+input[type=range] { width:100%; margin:4px 0 2px; accent-color:#1d4ed8; }
+.val { font-size:12px; color:#0f6e56; float:right; font-weight:500; }
+.group { display:flex; gap:6px; margin-top:4px; }
+.geoBtn { flex:1; padding:7px 0; text-align:center; font-size:13px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; cursor:pointer; color:#334155; transition:all .15s; }
+.geoBtn.active { background:#1d4ed8; color:#fff; border-color:#1d4ed8; }
+button.reset { width:100%; padding:9px 0; border:none; border-radius:8px; background:#0f6e56; color:#fff; font-size:13px; cursor:pointer; margin-top:16px; }
+button.reset:hover { background:#0d5c48; }
+.info { margin-top:16px; padding:12px; background:#f1f5f9; border-radius:8px; font-size:12px; color:#475569; line-height:1.8; }
+.badge { display:inline-block; background:#0f6e56; color:#fff; border-radius:20px; padding:1px 12px; font-size:12px; margin-top:6px; }
+.blockList { margin-top:6px; font-size:11px; color:#475569; line-height:1.7; word-break:break-all; }
+.tips { font-size:12px; color:#64748b; line-height:1.9; margin-top:12px; }
+#status { position:absolute; left:14px; bottom:12px; background:rgba(255,255,255,0.94); border:1px solid #e2e8f0; border-radius:8px; padding:7px 14px; font-size:13px; color:#334155; pointer-events:none; box-shadow:0 1px 4px rgba(15,23,42,0.06); }
+.hl { color:#ef4444; font-weight:500; }
+.hit { color:#b45309; font-weight:500; }
+.layer-tab { padding:4px 10px; font-size:12px; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc; cursor:pointer; color:#334155; }
+.layer-tab.active { background:#1d4ed8; color:#fff; border-color:#1d4ed8; }
+.cell-btn { width:24px; height:24px; border-radius:4px; border:1px solid #94a3b8; background:#fff; cursor:pointer; margin:1px; }
+.cell-btn.on { background:#3b82f6; border-color:#1d4ed8; }
+.cell-btn:hover { outline:2px solid #fdba74; }
+.cell-btn.disabled { opacity:0.25; cursor:default; outline:none; }
+.swatch { width:22px; height:22px; border-radius:4px; border:2px solid #e2e8f0; cursor:pointer; }
+.swatch.active { border-color:#0f172a; transform:scale(1.15); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="viewer">
+    <div id="status">截面：—</div>
+  </div>
+  <div id="panel">
+    <h1>截面切割演示器 <span style="font-size:11px; color:#94a3b8; font-weight:400">v2.9</span></h1>
+    <div class="sub">拖动红色圆环沿法向移动切面，实时观察截面形状</div>
+
+    <div class="sec">几何体</div>
+    <div class="group">
+      <button class="geoBtn active" data-geo="cube">正方体</button>
+      <button class="geoBtn" data-geo="cylinder">圆柱</button>
+      <button class="geoBtn" data-geo="cone">圆锥</button>
+    </div>
+    <div class="group">
+      <button class="geoBtn" data-geo="blocks-2">2×2×2</button>
+      <button class="geoBtn" data-geo="blocks-l">L 形</button>
+      <button class="geoBtn" data-geo="blocks-s">阶梯</button>
+    </div>
+    <div class="group">
+      <button class="geoBtn" data-geo="blocks-223">2×2×3</button>
+      <button class="geoBtn" data-geo="blocks-cross">十字</button>
+      <button class="geoBtn" data-geo="blocks-u">U 形挖孔</button>
+    </div>
+    <div class="group">
+      <button class="geoBtn" data-geo="custom" id="customBtn">自定义组合</button>
+    </div>
+
+    <div id="editPanel" style="display:none">
+      <div class="sec">编辑工具</div>
+      <div class="group">
+        <button class="geoBtn active" id="toolAdd">添加方块</button>
+        <button class="geoBtn" id="toolRemove">移除 / 挖孔</button>
+      </div>
+      <div class="group">
+        <button class="geoBtn" id="toolPaint">染色</button>
+      </div>
+      <div id="paintPanel" style="display:none; margin-top:6px">
+        <div class="group">
+          <button class="geoBtn active" id="paintWhole">整块染色</button>
+          <button class="geoBtn" id="paintFace">单面染色</button>
+        </div>
+        <div id="swatches" style="display:flex; flex-wrap:wrap; gap:4px; margin-top:6px"></div>
+        <div style="display:flex; align-items:center; gap:8px; margin-top:6px; font-size:12px; color:#475569">
+          自定义色 <input type="color" id="paintCustom" value="#ef4444" style="width:36px; height:24px; border:none; padding:0; background:none; cursor:pointer">
+          <span class="val" id="paintColorLabel">#ef4444</span>
+        </div>
+        <button class="reset" id="clearPaint" style="margin-top:8px">清除所有染色</button>
+        <div style="font-size:11px; color:#64748b; margin-top:6px; line-height:1.7">
+          整块：点击方块整体染色<br>
+          单面：点击方块，只染点击到的那个面
+        </div>
+      </div>
+      <div style="font-size:12px; color:#475569; margin-top:6px">方块数：<b id="cellCount">1</b></div>
+
+      <div class="sec">参数生成</div>
+      <div style="display:flex; gap:8px; margin-top:4px">
+        <label style="flex:1">底部 X <input type="number" id="genX" value="3" min="1" max="6" style="width:100%; margin-top:2px; padding:4px; border:1px solid #cbd5e1; border-radius:6px"></label>
+        <label style="flex:1">底部 Z <input type="number" id="genZ" value="3" min="1" max="6" style="width:100%; margin-top:2px; padding:4px; border:1px solid #cbd5e1; border-radius:6px"></label>
+        <label style="flex:1">层数 Y <input type="number" id="genY" value="2" min="1" max="6" style="width:100%; margin-top:2px; padding:4px; border:1px solid #cbd5e1; border-radius:6px"></label>
+      </div>
+      <label style="margin-top:8px"><input type="checkbox" id="genTaper" style="accent-color:#0f6e56; vertical-align:-2px"> 逐层递减一圈（塔形）</label>
+      <button class="reset" id="genBtn" style="margin-top:8px">确定生成</button>
+      <div style="font-size:11px; color:#64748b; margin-top:4px; line-height:1.7">生成后仍可点方块表面添加 / 点本体挖孔</div>
+
+      <div class="sec">分层编辑</div>
+      <div id="layerTabs" style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px"></div>
+      <div id="layerGridWrap" style="margin-top:8px"></div>
+      <div style="font-size:11px; color:#64748b; margin-top:6px; line-height:1.7">点击格子：放置 / 移除该层方块<br>各层可分别留空缺（模拟真实镂空结构）</div>
+
+      <button class="reset" id="clearAll" style="margin-top:8px">清空全部方块</button>
+      <div style="font-size:11px; color:#64748b; margin-top:6px; line-height:1.7">
+        添加：点击方块<b>表面</b>向外拼一块<br>
+        移除：点击方块<b>本体</b>挖掉（可挖孔）
+      </div>
+    </div>
+
+    <div class="sec">定面方式</div>
+    <div class="group">
+      <button class="geoBtn active" id="modeSlide">滑动切面</button>
+      <button class="geoBtn" id="modePoints">三点定面</button>
+    </div>
+    <div id="pickHint" style="display:none; margin-top:8px; padding:10px; background:#fff7ed; border:1px solid #fdba74; border-radius:8px;">
+      <label style="color:#9a3412">点击几何体表面依次选 3 个点 <span class="val" id="pickedCount">0/3</span></label>
+      <div style="font-size:11px; color:#c2410c; margin-top:2px">会自动吸附到顶点 / 棱中点 / 面心</div>
+      <button class="reset" id="clearPoints" style="margin-top:8px">清除三点</button>
+    </div>
+
+    <div class="sec">旋转切面方向 <span class="val" id="rotVal">0°, 0°, 0°</span></div>
+    <label>绕 X 轴 <input type="range" id="rotX" min="-180" max="180" value="0" step="1"></label>
+    <label>绕 Y 轴 <input type="range" id="rotY" min="-180" max="180" value="0" step="1"></label>
+    <label>绕 Z 轴 <input type="range" id="rotZ" min="-180" max="180" value="0" step="1"></label>
+
+    <div class="sec">沿法向偏移 <span class="val" id="offVal">0.00</span></div>
+    <label><input type="range" id="off" min="-4" max="4" value="0" step="0.01"></label>
+
+    <div class="sec">显示方式 <input type="checkbox" id="clipToggle" checked style="accent-color:#0f6e56; vertical-align:-2px; margin-left:6px"><label for="clipToggle" style="display:inline; font-weight:400">切除被切掉的部分</label></div>
+    <div class="sec">消失方向 <input type="checkbox" id="flipToggle" style="accent-color:#534ab7; vertical-align:-2px; margin-left:6px"><label for="flipToggle" style="display:inline; font-weight:400">反转（显示被切掉的部分）</label></div>
+
+    <button class="reset" id="reset">重置视图</button>
+
+    <div class="info">
+      当前法向 <span id="info">(0.00, 0.00, 1.00)</span><br>
+      <span id="blockInfo" style="display:none">被切方块 <span class="hit" id="hitCount">0</span>/<span id="totalCount">0</span>
+        <span class="badge" id="badge">—</span>
+        <div class="blockList" id="blockList"></div>
+      </span>
+      <span class="badge" id="badgeSingle">—</span>
+    </div>
+
+    <div class="tips">
+      左键拖动空白处：旋转视角<br>
+      滚轮：缩放<br>
+      拖动 <span class="hl">红色圆环</span>：切面沿法向移动<br>
+      <span class="hl">三点定面</span>：点击表面选 3 点 → 自动生成切面<br>
+      组合体中 <span class="hit">橙色方块</span> = 被切面穿过的方块<br>
+      截面边数 = 切到的面数（正方体最多 6 边）
+    </div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const viewer = document.getElementById('viewer');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setClearColor(0xf5f6f8, 1);
+viewer.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+camera.position.set(4.2, 3.2, 4.6);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
+dirLight.position.set(4, 6, 5);
+scene.add(dirLight);
+
+const grid = new THREE.GridHelper(12, 12, 0xc3cdd9, 0xe2e8f0);
+grid.position.y = -2.4;
+scene.add(grid);
+
+let solid = null;
+let solidEdges = null;
+let activeTriangles = null;
+let blockGroup = null;
+let blockData = null;
+
+const BLOCK_PRESETS = {
+  'blocks-2': {
+    label: '2×2×2',
+    cells: [[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]]
+  },
+  'blocks-l': {
+    label: 'L 形',
+    cells: [[0,0,0],[1,0,0],[2,0,0],[2,0,1],[2,1,0]]
+  },
+  'blocks-s': {
+    label: '阶梯',
+    cells: [[0,0,0],[1,0,0],[2,0,0],[2,0,1],[2,0,2],[1,0,1]]
+  },
+  'blocks-223': {
+    label: '2×2×3',
+    cells: [[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1],[0,0,2],[1,0,2],[0,1,2],[1,1,2]]
+  },
+  'blocks-cross': {
+    label: '十字',
+    cells: [[0,0,0],[1,0,0],[2,0,0],[1,0,1],[1,0,-1],[0,1,0],[1,1,0],[2,1,0],[1,1,1],[1,1,-1]]
+  },
+  'blocks-u': {
+    label: 'U 形挖孔',
+    cells: [[0,0,0],[1,0,0],[2,0,0],[0,0,1],[2,0,1],[0,0,2],[1,0,2],[2,0,2],[0,1,0],[2,1,0]]
+  }
+};
+
+function geometryFor(kind) {
+  if (kind === 'cube') return new THREE.BoxGeometry(2, 2, 2);
+  if (kind === 'cylinder') return new THREE.CylinderGeometry(1, 1, 2, 80);
+  return new THREE.ConeGeometry(1, 2, 80);
+}
+
+function clearBlocks() {
+  if (blockGroup) {
+    scene.remove(blockGroup);
+    blockGroup.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach(m => { if (m && m.dispose) m.dispose(); });
+      }
+    });
+    blockGroup = null;
+  }
+  blockData = null;
+}
+
+function createBlockData(cells) {
+  const data = { cells, meshes: [], tris: [], edges: [], xmid: 0, ymid: 0, zmid: 0 };
+  if (!cells.length) return data;
+
+  const xs = cells.map(c => c[0]), ys = cells.map(c => c[1]), zs = cells.map(c => c[2]);
+  data.xmid = (Math.min(...xs) + Math.max(...xs)) / 2;
+  data.ymid = (Math.min(...ys) + Math.max(...ys)) / 2;
+  data.zmid = (Math.min(...zs) + Math.max(...zs)) / 2;
+
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x1d4ed8 });
+
+  cells.forEach((cell) => {
+    const cx = cell[0] - data.xmid, cy = cell[1] - data.ymid, cz = cell[2] - data.zmid;
+    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const tri = boxGeo.toNonIndexed().getAttribute('position');
+    const posArr = new Float32Array(tri.array.length);
+    for (let i = 0; i < tri.count; i++) {
+      posArr[i * 3] = tri.array[i * 3] + cx;
+      posArr[i * 3 + 1] = tri.array[i * 3 + 1] + cy;
+      posArr[i * 3 + 2] = tri.array[i * 3 + 2] + cz;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+    geo.groups = boxGeo.groups.map(g => ({ start: g.start, count: g.count, materialIndex: g.materialIndex }));
+    geo.computeVertexNormals();
+    const mats = [];
+    for (let f = 0; f < 6; f++) {
+      mats.push(new THREE.MeshPhongMaterial({
+        color: 0x9cc7f5, transparent: true, opacity: 0.55,
+        side: THREE.DoubleSide, specular: 0x222222, shininess: 40
+      }));
+    }
+    const mesh = new THREE.Mesh(geo, mats);
+    mesh.renderOrder = 1;
+    const key = cellKey(cell);
+    mesh.userData.cell = cell;
+    mesh.userData.paint = customPaint[key] || { whole: null, faces: {} };
+    blockGroup.add(mesh);
+
+    const eg = new THREE.EdgesGeometry(boxGeo, 25).getAttribute('position');
+    const eArr = new Float32Array(eg.array.length);
+    for (let i = 0; i < eg.count; i++) {
+      eArr[i * 3] = eg.array[i * 3] + cx;
+      eArr[i * 3 + 1] = eg.array[i * 3 + 1] + cy;
+      eArr[i * 3 + 2] = eg.array[i * 3 + 2] + cz;
+    }
+    const edgeGeo = new THREE.BufferGeometry();
+    edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(eArr, 3));
+    const line = new THREE.LineSegments(edgeGeo, edgeMat);
+    blockGroup.add(line);
+    boxGeo.dispose();
+
+    data.meshes.push({ mesh, mats });
+    data.tris.push({ positions: posArr, groups: geo.groups.map(g => ({ start: g.start, count: g.count, materialIndex: g.materialIndex })) });
+    data.edges.push({ line, original: eArr });
+  });
+  return data;
+}
+
+function rebuildBlocks(kind) {
+  clearBlocks();
+  const preset = BLOCK_PRESETS[kind];
+  if (!preset) return;
+  blockGroup = new THREE.Group();
+  blockData = createBlockData(preset.cells.map(c => c.slice()));
+  scene.add(blockGroup);
+}
+
+function rebuildCustomBlocks(cells) {
+  clearBlocks();
+  blockGroup = new THREE.Group();
+  blockData = createBlockData(cells);
+  scene.add(blockGroup);
+}
+
+function rebuildSolid(kind) {
+  if (solid) {
+    scene.remove(solid);
+    solid.geometry.dispose();
+    solidEdges.geometry.dispose();
+  }
+  solid = null;
+  activeTriangles = null;
+  if (kind.startsWith('blocks-')) {
+    rebuildBlocks(kind);
+  } else if (kind === 'custom') {
+    rebuildCustomBlocks(customCells);
+  } else {
+    const geo = geometryFor(kind);
+    const mat = new THREE.MeshPhongMaterial({
+      color: 0x9cc7f5, transparent: true, opacity: 0.6,
+      side: THREE.DoubleSide, specular: 0x222222, shininess: 40
+    });
+    const edgesData = new THREE.EdgesGeometry(geo, 25).getAttribute('position').array;
+    originalEdgesArr = new Float32Array(edgesData);
+    activeTriangles = geo.toNonIndexed().getAttribute('position');
+    const ngeo = new THREE.BufferGeometry();
+    ngeo.setAttribute('position', new THREE.Float32BufferAttribute(activeTriangles.array, 3));
+    ngeo.computeVertexNormals();
+    solid = new THREE.Mesh(ngeo, mat);
+    const edgeGeo = new THREE.BufferGeometry();
+    edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(originalEdgesArr, 3));
+    solidEdges = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: 0x1d4ed8 }));
+    solid.add(solidEdges);
+    scene.add(solid);
+  }
+  buildFeaturePoints();
+}
+
+const planeMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(16, 16),
+  new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false })
+);
+scene.add(planeMesh);
+
+const planeEdge = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.PlaneGeometry(16, 16)),
+  new THREE.LineBasicMaterial({ color: 0x60a5fa })
+);
+planeMesh.add(planeEdge);
+
+const handle = new THREE.Mesh(
+  new THREE.TorusGeometry(0.42, 0.08, 16, 48),
+  new THREE.MeshBasicMaterial({ color: 0xef4444 })
+);
+scene.add(handle);
+
+const arrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, 0), 1.4, 0xef4444, 0.3, 0.22);
+scene.add(arrow);
+
+const pointMarkers = new THREE.Group();
+scene.add(pointMarkers);
+
+const state = { kind: 'cube', rx: 0, ry: 0, rz: 0, offset: 0, mode: 'slide' };
+let normal = new THREE.Vector3(0, 0, 1);
+const MAX_OFF = 4;
+let overrideNormal = null;
+let selectedPoints = [];
+let featurePoints = [];
+let clipEnabled = true;
+let clipFlip = false;
+let originalEdgesArr = null;
+let customCells = [[0, 0, 0]];
+let editTool = 'add';
+let paintColor = '#ef4444';
+let paintMode = 'whole';
+let customPaint = {};
+const FACE_NAMES = ['右(+X)', '左(-X)', '上(+Y)', '下(-Y)', '前(+Z)', '后(-Z)'];
+const PAINT_SWATCHES = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#a855f7', '#ec4899', '#14b8a6', '#ffffff', '#1f2937'];
+
+const el = {
+  rotX: document.getElementById('rotX'),
+  rotY: document.getElementById('rotY'),
+  rotZ: document.getElementById('rotZ'),
+  off: document.getElementById('off'),
+  rotVal: document.getElementById('rotVal'),
+  offVal: document.getElementById('offVal'),
+  info: document.getElementById('info'),
+  badge: document.getElementById('badge'),
+  badgeSingle: document.getElementById('badgeSingle'),
+  status: document.getElementById('status'),
+  blockInfo: document.getElementById('blockInfo'),
+  hitCount: document.getElementById('hitCount'),
+  totalCount: document.getElementById('totalCount'),
+  blockList: document.getElementById('blockList'),
+};
+
+function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+
+function lerpPoint(a, b, da, db) {
+  const t = da / (da - db);
+  return a.clone().lerp(b, t);
+}
+
+function computeSectionPointsFor(positions) {
+  const plane = new THREE.Plane(normal, -state.offset);
+  const segs = [];
+  for (let i = 0; i < positions.length / 9; i++) {
+    const a = new THREE.Vector3(positions[i * 9], positions[i * 9 + 1], positions[i * 9 + 2]);
+    const b = new THREE.Vector3(positions[i * 9 + 3], positions[i * 9 + 4], positions[i * 9 + 5]);
+    const c = new THREE.Vector3(positions[i * 9 + 6], positions[i * 9 + 7], positions[i * 9 + 8]);
+    const da = plane.distanceToPoint(a);
+    const db = plane.distanceToPoint(b);
+    const dc = plane.distanceToPoint(c);
+    const pts = [];
+    if (da * db < 0) pts.push(lerpPoint(a, b, da, db));
+    if (db * dc < 0) pts.push(lerpPoint(b, c, db, dc));
+    if (dc * da < 0) pts.push(lerpPoint(c, a, dc, da));
+    if (pts.length === 2) segs.push(pts);
+  }
+  const loop = [];
+  const used = new Array(segs.length).fill(false);
+  if (segs.length) {
+    used[0] = true;
+    let cur = segs[0][1];
+    loop.push(segs[0][0].clone(), segs[0][1].clone());
+    for (let guard = 0; guard < segs.length * 4; guard++) {
+      let found = false;
+      for (let i = 0; i < segs.length; i++) {
+        if (used[i]) continue;
+        const s = segs[i];
+        if (s[0].distanceTo(cur) < 1e-5) { cur = s[1]; loop.push(s[1].clone()); used[i] = true; found = true; break; }
+        if (s[1].distanceTo(cur) < 1e-5) { cur = s[0]; loop.push(s[0].clone()); used[i] = true; found = true; break; }
+      }
+      if (!found) break;
+    }
+  }
+  const dedup = [];
+  for (const p of loop) {
+    if (!dedup.length || dedup[dedup.length - 1].distanceTo(p) > 1e-4) dedup.push(p);
+  }
+  return dedup;
+}
+
+function sortPolygon(points) {
+  const c = new THREE.Vector3();
+  points.forEach(p => c.add(p));
+  c.divideScalar(points.length);
+  const ref = Math.abs(normal.y) < 0.99 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+  const u = new THREE.Vector3().crossVectors(normal, ref).normalize();
+  const v = new THREE.Vector3().crossVectors(normal, u).normalize();
+  return points
+    .map(p => ({ p, a: Math.atan2(p.clone().sub(c).dot(v), p.clone().sub(c).dot(u)) }))
+    .sort((x, y) => x.a - y.a)
+    .map(x => x.p);
+}
+
+const sectionMeshes = [];
+const sectionLines = [];
+
+function clearSections() {
+  while (sectionMeshes.length) {
+    const m = sectionMeshes.pop();
+    scene.remove(m);
+    m.geometry.dispose();
+  }
+  while (sectionLines.length) {
+    const l = sectionLines.pop();
+    scene.remove(l);
+    l.geometry.dispose();
+  }
+}
+
+function renderOnePolygon(points) {
+  const sorted = sortPolygon(points);
+  const center = new THREE.Vector3();
+  sorted.forEach(p => center.add(p));
+  center.divideScalar(sorted.length);
+
+  const verts = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const a = sorted[i], b = sorted[(i + 1) % sorted.length];
+    verts.push(center.x, center.y, center.z, a.x, a.y, a.z, b.x, b.y, b.z);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+    color: 0xfbbf24, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false
+  }));
+  mesh.renderOrder = 2;
+  scene.add(mesh);
+  sectionMeshes.push(mesh);
+
+  const line = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(sorted),
+    new THREE.LineBasicMaterial({ color: 0xb45309 })
+  );
+  scene.add(line);
+  sectionLines.push(line);
+}
+
+function showSections(polys) {
+  clearSections();
+  if (!polys.length) {
+    el.status.textContent = '截面：未切到（调整位置或方向）';
+    return;
+  }
+  let totalVerts = 0;
+  polys.forEach(p => { totalVerts += p.length; renderOnePolygon(p); });
+  const names = { 3: '三角形', 4: '四边形', 5: '五边形', 6: '六边形', 7: '七边形' };
+  if (blockData) {
+    el.status.textContent = '截面：经过 ' + polys.length + ' 个方块';
+  } else {
+    const verts = polys[0].length;
+    el.status.textContent = '截面：' + (names[verts] || (verts + '边形')) + ' · ' + verts + ' 个顶点';
+  }
+}
+
+function blockWorldCenter(cell) {
+  return new THREE.Vector3(
+    cell[0] - blockData.xmid,
+    cell[1] - blockData.ymid,
+    cell[2] - blockData.zmid
+  );
+}
+
+function isBlockHit(cell) {
+  const c = blockWorldCenter(cell);
+  const d = normal.dot(c) - state.offset;
+  const ext = (Math.abs(normal.x) + Math.abs(normal.y) + Math.abs(normal.z)) * 0.5;
+  const minD = d - ext, maxD = d + ext;
+  return maxD > 1e-6 && minD < -1e-6;
+}
+
+function setGeoPositions(geo, arr) {
+  const attr = geo.getAttribute('position');
+  if (!attr || attr.count !== arr.length / 3) {
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+  } else {
+    attr.array.set(arr);
+    attr.needsUpdate = true;
+  }
+}
+
+function clipTrianglesToPlaneSplit(positions, normal, offset) {
+  const kept = [], keptPerTri = [], inter = [];
+  const dist = (p) => normal.dot(p) - offset;
+  for (let i = 0; i < positions.length / 9; i++) {
+    const ax = positions[i * 9], ay = positions[i * 9 + 1], az = positions[i * 9 + 2];
+    const bx = positions[i * 9 + 3], by = positions[i * 9 + 4], bz = positions[i * 9 + 5];
+    const cx = positions[i * 9 + 6], cy = positions[i * 9 + 7], cz = positions[i * 9 + 8];
+    const a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, by, bz), c = new THREE.Vector3(cx, cy, cz);
+    const da = dist(a), db = dist(b), dc = dist(c);
+    if (da >= 0 && db >= 0 && dc >= 0) { keptPerTri.push(0); continue; }
+    if (da <= 0 && db <= 0 && dc <= 0) {
+      kept.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+      keptPerTri.push(1);
+      continue;
+    }
+    const poly = [];
+    const pts = [a, b, c], ds = [da, db, dc];
+    for (let j = 0; j < 3; j++) {
+      const p0 = pts[j], p1 = pts[(j + 1) % 3], d0 = ds[j], d1 = ds[(j + 1) % 3];
+      const p0in = d0 < 0, p1in = d1 < 0;
+      if (p0in) poly.push(p0);
+      if (p0in !== p1in) {
+        const t = d0 / (d0 - d1);
+        const m = p0.clone().lerp(p1, t);
+        poly.push(m);
+        inter.push([m.x, m.y, m.z]);
+      }
+    }
+    let cnt = 0;
+    for (let j = 1; j < poly.length - 1; j++) {
+      kept.push(poly[0].x, poly[0].y, poly[0].z, poly[j].x, poly[j].y, poly[j].z, poly[j + 1].x, poly[j + 1].y, poly[j + 1].z);
+      cnt++;
+    }
+    keptPerTri.push(cnt);
+  }
+  return { kept, keptPerTri, inter };
+}
+
+function buildCapPolygon(pts, normal) {
+  if (pts.length < 3) return [];
+  const tol = 1e-4;
+  const uniq = [];
+  for (const p of pts) {
+    let found = false;
+    for (const q of uniq) {
+      if (Math.abs(p[0] - q[0]) < tol && Math.abs(p[1] - q[1]) < tol && Math.abs(p[2] - q[2]) < tol) { found = true; break; }
+    }
+    if (!found) uniq.push(p);
+  }
+  if (uniq.length < 3) return [];
+  const c = [0, 0, 0];
+  for (const p of uniq) { c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
+  c[0] /= uniq.length; c[1] /= uniq.length; c[2] /= uniq.length;
+  const n = new THREE.Vector3(normal.x, normal.y, normal.z).normalize();
+  let u = new THREE.Vector3(1, 0, 0);
+  if (Math.abs(n.dot(u)) > 0.9) u = new THREE.Vector3(0, 1, 0);
+  u.crossVectors(u, n).normalize();
+  const v = new THREE.Vector3().crossVectors(n, u).normalize();
+  uniq.sort((pa, pb) => {
+    const a = new THREE.Vector3(pa[0] - c[0], pa[1] - c[1], pa[2] - c[2]);
+    const b = new THREE.Vector3(pb[0] - c[0], pb[1] - c[1], pb[2] - c[2]);
+    return Math.atan2(a.dot(v), a.dot(u)) - Math.atan2(b.dot(v), b.dot(u));
+  });
+  const out = [];
+  for (let j = 1; j < uniq.length - 1; j++) {
+    out.push(uniq[0][0], uniq[0][1], uniq[0][2], uniq[j][0], uniq[j][1], uniq[j][2], uniq[j + 1][0], uniq[j + 1][1], uniq[j + 1][2]);
+  }
+  return out;
+}
+
+function clipLineSegments(positions, normal, offset) {
+  const out = [];
+  for (let i = 0; i < positions.length / 6; i++) {
+    const ax = positions[i * 6], ay = positions[i * 6 + 1], az = positions[i * 6 + 2];
+    const bx = positions[i * 6 + 3], by = positions[i * 6 + 4], bz = positions[i * 6 + 5];
+    const a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, by, bz);
+    const da = normal.dot(a) - offset, db = normal.dot(b) - offset;
+    if (da >= 0 && db >= 0) continue;
+    if (da <= 0 && db <= 0) { out.push(ax, ay, az, bx, by, bz); continue; }
+    const t = da / (da - db);
+    const m = a.clone().lerp(b, t);
+    if (da < 0) out.push(ax, ay, az, m.x, m.y, m.z);
+    else out.push(m.x, m.y, m.z, bx, by, bz);
+  }
+  return out;
+}
+
+function applyClipping() {
+  const n = clipFlip ? normal.clone().negate() : normal;
+  const o = clipFlip ? -state.offset : state.offset;
+  if (blockData) {
+    blockData.cells.forEach((cell, i) => {
+      const r = clipTrianglesToPlaneSplit(blockData.tris[i].positions, n, o);
+      const m = blockData.meshes[i], e = blockData.edges[i];
+      if (!r.kept.length) { m.mesh.visible = false; e.line.visible = false; return; }
+      m.mesh.visible = true; e.line.visible = true;
+      const capArr = buildCapPolygon(r.inter, n);
+      setGeoPositions(m.mesh.geometry, r.kept.concat(capArr));
+      const srcGroups = blockData.tris[i].groups;
+      const groups = [];
+      let startVtx = 0;
+      for (let gi = 0; gi < srcGroups.length; gi++) {
+        const g = srcGroups[gi];
+        const tStart = g.start / 3, tEnd = (g.start + g.count) / 3;
+        let cnt = 0;
+        for (let t = tStart; t < tEnd; t++) cnt += (r.keptPerTri[t] || 0);
+        if (cnt > 0) { groups.push({ start: startVtx, count: cnt * 3, materialIndex: g.materialIndex }); startVtx += cnt * 3; }
+      }
+      if (capArr.length) groups.push({ start: startVtx, count: capArr.length / 3, materialIndex: 6 });
+      m.mesh.geometry.groups = groups;
+      m.mesh.geometry.computeVertexNormals();
+      const mats = m.mesh.material;
+      if (mats.length < 7) {
+        mats.push(new THREE.MeshPhongMaterial({
+          color: 0xffffff, transparent: true, opacity: 0.9,
+          side: THREE.DoubleSide, specular: 0x222222, shininess: 40, depthWrite: false
+        }));
+      }
+      const cc = capColorOf(m.mesh);
+      mats[6].color.set(cc || (clipFlip ? 0xb7a6f2 : 0x9cc7f5));
+      setGeoPositions(e.line.geometry, clipLineSegments(e.original, n, o));
+    });
+  } else if (solid) {
+    setGeoPositions(solid.geometry, clipTrianglesToPlaneSplit(activeTriangles.array, n, o).kept);
+    solid.geometry.computeVertexNormals();
+    setGeoPositions(solidEdges.geometry, clipLineSegments(originalEdgesArr, n, o));
+  }
+}
+
+function restoreGeometry() {
+  if (blockData) {
+    blockData.cells.forEach((cell, i) => {
+      const m = blockData.meshes[i], e = blockData.edges[i];
+      m.mesh.visible = true; e.line.visible = true;
+      setGeoPositions(m.mesh.geometry, blockData.tris[i].positions);
+      m.mesh.geometry.groups = blockData.tris[i].groups.map(g => ({ start: g.start, count: g.count, materialIndex: g.materialIndex }));
+      m.mesh.geometry.computeVertexNormals();
+      const mats = m.mesh.material;
+      if (mats.length > 6) { const cap = mats.pop(); cap.dispose(); }
+      setGeoPositions(e.line.geometry, e.original);
+    });
+  } else if (solid) {
+    setGeoPositions(solid.geometry, activeTriangles.array);
+    solid.geometry.computeVertexNormals();
+    setGeoPositions(solidEdges.geometry, originalEdgesArr);
+  }
+}
+
+function faceColorOf(mesh, f) {
+  const p = mesh.userData.paint;
+  if (p.faces[f] != null) return p.faces[f];
+  if (p.whole != null) return p.whole;
+  return null;
+}
+
+function capColorOf(mesh) {
+  const p = mesh.userData.paint;
+  if (!p) return null;
+  if (p.whole != null) return p.whole;
+  let first = null;
+  for (let f = 0; f < 6; f++) {
+    if (p.faces[f] != null) { first = p.faces[f]; break; }
+  }
+  if (first == null) return null;
+  let all = true;
+  for (let f = 0; f < 6; f++) if (p.faces[f] !== first) { all = false; break; }
+  return all ? first : null;
+}
+
+function applyFaceColors(mesh, resolver) {
+  const mats = mesh.material;
+  const n = Math.min(mats.length, 6);
+  for (let f = 0; f < n; f++) {
+    const c = resolver(f);
+    if (c) { mats[f].color.set(c); mats[f].opacity = 0.85; }
+    else { mats[f].color.set(0x9cc7f5); mats[f].opacity = 0.55; }
+  }
+}
+
+function updateBlockHighlights() {
+  if (!blockData) return;
+  let hits = 0;
+  const hitCells = [];
+  blockData.cells.forEach((cell, i) => {
+    const hit = isBlockHit(cell);
+    if (hit) { hits++; hitCells.push(cell); }
+    const m = blockData.meshes[i];
+    const mats = m.mesh.material;
+    if (hoveredMesh === m.mesh) {
+      applyFaceColors(m.mesh, () => '#ffa94d');
+      if (mats.length > 6) mats[6].opacity = 0.9;
+    } else if (clipEnabled) {
+      applyFaceColors(m.mesh, (f) => {
+        const c = faceColorOf(m.mesh, f);
+        if (c) return c;
+        return clipFlip ? '#b7a6f2' : '#9cc7f5';
+      });
+    } else {
+      applyFaceColors(m.mesh, (f) => {
+        const c = faceColorOf(m.mesh, f);
+        if (c) return c;
+        return hit ? '#f59e0b' : '#9cc7f5';
+      });
+    }
+    if (mats.length > 6) {
+      const cap = mats[6];
+      const cc = capColorOf(m.mesh);
+      cap.color.set(cc || (clipFlip ? '#b7a6f2' : '#9cc7f5'));
+      cap.opacity = 0.9;
+    }
+  });
+  el.blockInfo.style.display = 'block';
+  el.hitCount.textContent = hits;
+  el.totalCount.textContent = blockData.cells.length;
+  el.badge.textContent = hits + '/' + blockData.cells.length + ' 方块';
+  el.blockList.textContent = hitCells.length
+    ? hitCells.map(c => '(' + c.join(',') + ')').join('  ')
+    : '（未切到任何方块）';
+}
+
+function collectBlockSections() {
+  const polys = [];
+  blockData.tris.forEach((t, i) => {
+    if (isBlockHit(blockData.cells[i])) {
+      const pts = computeSectionPointsFor(t.positions);
+      if (pts.length >= 3) polys.push(pts);
+    }
+  });
+  return polys;
+}
+
+function updateAll() {
+  const e = new THREE.Euler(state.rx * Math.PI / 180, state.ry * Math.PI / 180, state.rz * Math.PI / 180, 'XYZ');
+  const base = new THREE.Vector3(0, 0, 1).applyEuler(e);
+  normal = overrideNormal ? overrideNormal.clone() : base;
+  const pos = normal.clone().multiplyScalar(state.offset);
+
+  planeMesh.position.copy(pos);
+  planeMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+  handle.position.copy(pos);
+  handle.quaternion.copy(planeMesh.quaternion);
+  arrow.position.copy(pos);
+  arrow.setDirection(normal);
+
+  if (clipEnabled) applyClipping(); else restoreGeometry();
+
+  let polys = [];
+  if (blockData) {
+    updateBlockHighlights();
+    polys = collectBlockSections();
+    el.badgeSingle.style.display = 'none';
+  } else {
+    el.blockInfo.style.display = 'none';
+    el.badgeSingle.style.display = 'inline-block';
+    const pts = activeTriangles ? computeSectionPointsFor(activeTriangles.array) : [];
+    if (pts.length >= 3) polys = [pts];
+    const names = { 3: '三角形', 4: '四边形', 5: '五边形', 6: '六边形', 7: '七边形' };
+    el.badgeSingle.textContent = pts.length >= 3 ? (names[pts.length] || (pts.length + '边形')) : '—';
+  }
+  showSections(polys);
+
+  el.rotVal.textContent = state.rx + '°, ' + state.ry + '°, ' + state.rz + '°';
+  el.offVal.textContent = state.offset.toFixed(2);
+  el.info.textContent = '(' + normal.x.toFixed(2) + ', ' + normal.y.toFixed(2) + ', ' + normal.z.toFixed(2) + ')';
+}
+
+function bindUI() {
+  el.rotX.addEventListener('input', () => { state.rx = +el.rotX.value; updateAll(); });
+  el.rotY.addEventListener('input', () => { state.ry = +el.rotY.value; updateAll(); });
+  el.rotZ.addEventListener('input', () => { state.rz = +el.rotZ.value; updateAll(); });
+  el.off.addEventListener('input', () => { state.offset = +el.off.value; updateAll(); });
+
+  document.querySelectorAll('.geoBtn').forEach(btn => {
+    if (!btn.dataset.geo) return;
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.geoBtn').forEach(b => {
+        if (b.dataset.geo) b.classList.remove('active');
+      });
+      btn.classList.add('active');
+      state.kind = btn.dataset.geo;
+      const isCustom = state.kind === 'custom';
+      if (isCustom) {
+        setMode('slide');
+        editTool = 'add';
+        setEditTool('add');
+        renderLayerTabs();
+        renderLayerGrid();
+      }
+      document.getElementById('editPanel').style.display = isCustom ? 'block' : 'none';
+      rebuildSolid(state.kind);
+      updateAll();
+    });
+  });
+
+  document.getElementById('toolAdd').addEventListener('click', () => setEditTool('add'));
+  document.getElementById('toolRemove').addEventListener('click', () => setEditTool('remove'));
+  document.getElementById('toolPaint').addEventListener('click', () => setEditTool('paint'));
+  document.getElementById('paintWhole').addEventListener('click', () => setPaintMode('whole'));
+  document.getElementById('paintFace').addEventListener('click', () => setPaintMode('face'));
+  document.getElementById('paintCustom').addEventListener('input', (e) => {
+    paintColor = e.target.value;
+    document.getElementById('paintColorLabel').textContent = paintColor;
+  });
+  document.getElementById('clearPaint').addEventListener('click', () => {
+    customPaint = {};
+    rebuildFromCustom();
+    el.status.textContent = '已清除所有染色';
+  });
+  renderSwatches();
+  document.getElementById('genBtn').addEventListener('click', generateBlocks);
+  document.getElementById('clearAll').addEventListener('click', () => {
+    customCells = [[0, 0, 0]];
+    customPaint = {};
+    refreshCellCount();
+    rebuildFromCustom();
+    el.status.textContent = '已清空，保留 1 个起始方块';
+  });
+
+  document.getElementById('modeSlide').addEventListener('click', () => setMode('slide'));
+  document.getElementById('modePoints').addEventListener('click', () => setMode('points'));
+  document.getElementById('clearPoints').addEventListener('click', clearPoints);
+  document.getElementById('clipToggle').addEventListener('change', (e) => { clipEnabled = e.target.checked; updateAll(); });
+  document.getElementById('flipToggle').addEventListener('change', (e) => {
+    clipFlip = e.target.checked;
+    if (clipFlip && !clipEnabled) el.status.textContent = '请先开启「切除被切掉的部分」，反转才会生效';
+    else if (clipFlip) el.status.textContent = '已反转：现在显示被切掉的那一部分';
+    else el.status.textContent = '已恢复：显示保留的部分';
+    updateAll();
+  });
+
+  document.getElementById('reset').addEventListener('click', () => {
+    state.rx = state.ry = state.rz = 0;
+    state.offset = 0;
+    el.rotX.value = el.rotY.value = el.rotZ.value = 0;
+    el.off.value = 0;
+    camera.position.set(4.2, 3.2, 4.6);
+    controls.target.set(0, 0, 0);
+    controls.update();
+    updateAll();
+  });
+}
+
+const raycaster = new THREE.Raycaster();
+raycaster.params.Line.threshold = 0.05;
+const pointer = new THREE.Vector2();
+let hoveredMesh = null;
+let isDragging = false;
+let dragStartClient = { x: 0, y: 0 };
+let offsetAtDragStart = 0;
+let dragNormal = new THREE.Vector3(0, 0, 1);
+
+function setPointer(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+}
+
+function isOnHandle(e) {
+  setPointer(e);
+  raycaster.setFromCamera(pointer, camera);
+  return raycaster.intersectObject(handle, false).length > 0;
+}
+
+function normalScreenDirection() {
+  const pos = normal.clone().multiplyScalar(offsetAtDragStart);
+  const p0 = pos.clone().project(camera);
+  const p1 = pos.clone().addScaledVector(dragNormal, 1).project(camera);
+  const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
+  const x0 = (p0.x + 1) * 0.5 * w, y0 = (1 - p0.y) * 0.5 * h;
+  const x1 = (p1.x + 1) * 0.5 * w, y1 = (1 - p1.y) * 0.5 * h;
+  const dx = x1 - x0, dy = y1 - y0;
+  const l2 = dx * dx + dy * dy;
+  return l2 < 1e-6 ? null : { dx, dy, l2 };
+}
+
+function computeOffsetFromMouse(e) {
+  const dir = normalScreenDirection();
+  if (!dir) return null;
+  const mdx = e.clientX - dragStartClient.x;
+  const mdy = e.clientY - dragStartClient.y;
+  return offsetAtDragStart + (mdx * dir.dx + mdy * dir.dy) / dir.l2;
+}
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  lastDownClient = { x: e.clientX, y: e.clientY };
+  if (isOnHandle(e)) {
+    e.preventDefault();
+    isDragging = true;
+    controls.enabled = false;
+    clearHover();
+    dragStartClient = { x: e.clientX, y: e.clientY };
+    offsetAtDragStart = state.offset;
+    dragNormal.copy(normal);
+    renderer.domElement.setPointerCapture(e.pointerId);
+  }
+});
+
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!isDragging) {
+    renderer.domElement.style.cursor = isOnHandle(e) ? 'grab' : 'default';
+    updateHoverBlock(e);
+    return;
+  }
+  const next = computeOffsetFromMouse(e);
+  if (next !== null) {
+    state.offset = clamp(next, -MAX_OFF, MAX_OFF);
+    el.off.value = state.offset;
+    updateAll();
+  }
+});
+
+function endDrag() {
+  if (isDragging) {
+    isDragging = false;
+    controls.enabled = true;
+    renderer.domElement.style.cursor = 'default';
+  }
+}
+renderer.domElement.addEventListener('pointerup', (e) => {
+  const dx = e.clientX - lastDownClient.x, dy = e.clientY - lastDownClient.y;
+  if (!isDragging && Math.hypot(dx, dy) < 5) {
+    if (state.mode === 'points') {
+      tryPickPoint(e);
+    } else if (!tryEditBlock(e)) {
+      tryPickPoint(e);
+    }
+  }
+  endDrag();
+});
+renderer.domElement.addEventListener('pointercancel', endDrag);
+
+let lastDownClient = { x: 0, y: 0 };
+
+function buildFeaturePoints() {
+  featurePoints = [];
+  const pts = [];
+  if (blockData) {
+    const seen = new Set();
+    const offs = [-0.5, 0, 0.5];
+    blockData.cells.forEach(c => {
+      const wx = c[0] - blockData.xmid, wy = c[1] - blockData.ymid, wz = c[2] - blockData.zmid;
+      for (const dx of offs) for (const dy of offs) for (const dz of offs) {
+        if (dx === 0 && dy === 0 && dz === 0) continue;
+        const x = wx + dx, y = wy + dy, z = wz + dz;
+        const key = Math.round(x * 2) + ',' + Math.round(y * 2) + ',' + Math.round(z * 2);
+        if (!seen.has(key)) { seen.add(key); pts.push(new THREE.Vector3(x, y, z)); }
+      }
+    });
+  } else if (state.kind === 'cube') {
+    for (let dx = -1; dx <= 1; dx += 1)
+      for (let dy = -1; dy <= 1; dy += 1)
+        for (let dz = -1; dz <= 1; dz += 1) {
+          if (dx === 0 && dy === 0 && dz === 0) continue;
+          pts.push(new THREE.Vector3(dx, dy, dz));
+        }
+  } else {
+    const g = state.kind === 'cylinder' ? new THREE.CylinderGeometry(1, 1, 2, 16) : new THREE.ConeGeometry(1, 2, 16);
+    const p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) pts.push(new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i)));
+    g.dispose();
+  }
+  featurePoints = pts;
+}
+
+function pickTargets() {
+  if (blockData) return blockGroup.children.filter(o => o.isMesh);
+  return solid ? [solid] : [];
+}
+
+function snapToFeature(p) {
+  let best = p, bestD = 0.7;
+  for (const f of featurePoints) {
+    const d = f.distanceTo(p);
+    if (d < bestD) { bestD = d; best = f; }
+  }
+  return best;
+}
+
+function addPointMarker(p) {
+  const sp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.09, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0xdc2626 })
+  );
+  sp.position.copy(p);
+  pointMarkers.add(sp);
+}
+
+function clearPointMarkers() {
+  while (pointMarkers.children.length) {
+    const o = pointMarkers.children[0];
+    pointMarkers.remove(o);
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) o.material.dispose();
+  }
+}
+
+function drawPointTriangle() {
+  const old = pointMarkers.getObjectByName('tri');
+  if (old) { pointMarkers.remove(old); if (old.geometry) old.geometry.dispose(); }
+  if (selectedPoints.length === 3) {
+    const line = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(selectedPoints),
+      new THREE.LineBasicMaterial({ color: 0xdc2626 })
+    );
+    line.name = 'tri';
+    pointMarkers.add(line);
+  }
+}
+
+function updatePickedCount() {
+  document.getElementById('pickedCount').textContent = selectedPoints.length + '/3';
+}
+
+function cellKey(c) { return c[0] + ',' + c[1] + ',' + c[2]; }
+
+function cellExists(c) { return customCells.some(x => cellKey(x) === cellKey(c)); }
+
+function refreshCellCount() {
+  document.getElementById('cellCount').textContent = customCells.length;
+}
+
+function rebuildFromCustom() {
+  rebuildCustomBlocks(customCells);
+  updateAll();
+  renderLayerTabs();
+  renderLayerGrid();
+}
+
+function getLayers() {
+  const set = new Set(customCells.map(c => c[1]));
+  return Array.from(set).sort((a, b) => a - b);
+}
+
+let currentLayerY = null;
+
+function renderLayerTabs() {
+  const wrap = document.getElementById('layerTabs');
+  wrap.innerHTML = '';
+  const layers = getLayers();
+  if (currentLayerY === null) currentLayerY = layers.length ? layers[0] : 0;
+  layers.forEach(y => {
+    const btn = document.createElement('button');
+    btn.className = 'layer-tab' + (y === currentLayerY ? ' active' : '');
+    btn.textContent = '第 ' + y + ' 层';
+    btn.addEventListener('click', () => { currentLayerY = y; renderLayerTabs(); renderLayerGrid(); });
+    wrap.appendChild(btn);
+  });
+  const addBtn = document.createElement('button');
+  addBtn.className = 'layer-tab';
+  addBtn.textContent = '+ 新层';
+  addBtn.addEventListener('click', () => {
+    const layers2 = getLayers();
+    currentLayerY = (layers2.length ? Math.max(...layers2) : -1) + 1;
+    renderLayerTabs(); renderLayerGrid();
+  });
+  wrap.appendChild(addBtn);
+}
+
+function renderLayerGrid() {
+  const wrap = document.getElementById('layerGridWrap');
+  wrap.innerHTML = '';
+  if (!customCells.length) { wrap.textContent = '（无方块）'; return; }
+  const xs = customCells.map(c => c[0]), zs = customCells.map(c => c[2]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minZ = Math.min(...zs), maxZ = Math.max(...zs);
+  const cellSet = new Set(customCells.filter(c => c[1] === currentLayerY).map(c => c[0] + ',' + c[2]));
+  const table = document.createElement('div');
+  table.style.display = 'inline-block';
+  for (let z = maxZ; z >= minZ; z--) {
+    const row = document.createElement('div');
+    row.style.display = 'flex';
+    for (let x = minX; x <= maxX; x++) {
+      const btn = document.createElement('button');
+      const on = cellSet.has(x + ',' + z);
+      btn.className = 'cell-btn' + (on ? ' on' : '');
+      btn.title = '(' + x + ', ' + currentLayerY + ', ' + z + ')';
+      btn.addEventListener('click', () => {
+        if (on) {
+          customCells = customCells.filter(c => !(c[0] === x && c[1] === currentLayerY && c[2] === z));
+          delete customPaint[x + ',' + currentLayerY + ',' + z];
+          el.status.textContent = '移除 (' + x + ',' + currentLayerY + ',' + z + ')，剩余 ' + customCells.length + ' 个';
+        } else {
+          customCells.push([x, currentLayerY, z]);
+          el.status.textContent = '放置 (' + x + ',' + currentLayerY + ',' + z + ')';
+        }
+        refreshCellCount();
+        rebuildFromCustom();
+      });
+      row.appendChild(btn);
+    }
+    table.appendChild(row);
+  }
+  wrap.appendChild(table);
+}
+
+function generateBlocks() {
+  const X = Math.max(1, Math.min(6, Math.round(+document.getElementById('genX').value) || 3));
+  const Z = Math.max(1, Math.min(6, Math.round(+document.getElementById('genZ').value) || 3));
+  const Y = Math.max(1, Math.min(6, Math.round(+document.getElementById('genY').value) || 2));
+  const taper = document.getElementById('genTaper').checked;
+  const cells = [];
+  for (let y = 0; y < Y; y++) {
+    const s = taper ? Math.min(y, Math.floor(Math.min(X, Z) / 2)) : 0;
+    for (let x = s; x < X - s; x++) {
+      for (let z = s; z < Z - s; z++) {
+        cells.push([x, y, z]);
+      }
+    }
+  }
+  customCells = cells;
+  customPaint = {};
+  refreshCellCount();
+  rebuildFromCustom();
+  editTool = 'add';
+  setEditTool('add');
+  el.status.textContent = '已生成 ' + cells.length + ' 个方块' + (taper ? '（塔形）' : '');
+}
+
+function clearHover() { hoveredMesh = null; }
+
+function updateHoverBlock(e) {
+  if (state.kind !== 'custom' || !editTool || state.mode === 'points') { clearHover(); return; }
+  setPointer(e);
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(blockGroup.children, false);
+  const hit = hits.find(h => h.object.isMesh);
+  if (hit) hoveredMesh = hit.object;
+  else clearHover();
+}
+
+function tryEditBlock(e) {
+  if (state.kind !== 'custom' || !editTool) {
+    el.status.textContent = editTool ? '非自定义模式，无法编辑' : '请先选择编辑工具';
+    return false;
+  }
+  setPointer(e);
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(blockGroup.children, false);
+  const hit = hits.find(h => h.object.isMesh);
+  if (!hit) {
+    el.status.textContent = '未命中方块，请点击方块表面（工具：' + (editTool === 'remove' ? '移除' : '添加') + '）';
+    return false;
+  }
+  const cell = hit.object.userData.cell;
+  if (!cell) {
+    el.status.textContent = '命中对象无方块信息';
+    return false;
+  }
+
+  if (editTool === 'remove') {
+    customCells = customCells.filter(x => cellKey(x) !== cellKey(cell));
+    delete customPaint[cellKey(cell)];
+    el.status.textContent = '已移除方块 (' + cell.join(',') + ')，剩余 ' + customCells.length + ' 个';
+  } else if (editTool === 'paint') {
+    const p = hit.object.userData.paint;
+    if (paintMode === 'face') {
+      const mi = hit.face ? hit.face.materialIndex : null;
+      if (mi == null) {
+        el.status.textContent = '无法识别点击的面';
+        return true;
+      }
+      if (mi >= 6) {
+        el.status.textContent = '这是切面，请点击方块的外表面染色';
+        return true;
+      }
+      p.faces[mi] = paintColor;
+      hit.object.material[mi].color.set(paintColor);
+      hit.object.material[mi].opacity = 0.85;
+      el.status.textContent = '面 ' + FACE_NAMES[mi] + ' 染成 ' + paintColor;
+    } else {
+      p.whole = paintColor;
+      hit.object.material.forEach(mat => { mat.color.set(paintColor); mat.opacity = 0.85; });
+      el.status.textContent = '方块 (' + cell.join(',') + ') 整体染成 ' + paintColor;
+    }
+    customPaint[cellKey(cell)] = p;
+    return true;
+  } else {
+    const n = hit.face.normal;
+    const nc = [Math.round(cell[0] + n.x), Math.round(cell[1] + n.y), Math.round(cell[2] + n.z)];
+    if (cellExists(nc)) {
+      el.status.textContent = '该位置已有方块';
+      return true;
+    }
+    customCells.push(nc);
+    el.status.textContent = '添加了 (' + nc.join(',') + ')，共 ' + customCells.length + ' 个';
+  }
+  refreshCellCount();
+  rebuildFromCustom();
+  return true;
+}
+
+function syncSliderFromNormal(n) {
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+  const e = new THREE.Euler().setFromQuaternion(q, 'XYZ');
+  state.rx = e.x * 180 / Math.PI; state.ry = e.y * 180 / Math.PI; state.rz = e.z * 180 / Math.PI;
+  el.rotX.value = state.rx; el.rotY.value = state.ry; el.rotZ.value = state.rz;
+}
+
+function tryPickPoint(e) {
+  if (state.mode !== 'points') return;
+  if (selectedPoints.length >= 3) {
+    el.status.textContent = '已选 3 点，点“清除三点”可重新选择';
+    return;
+  }
+  setPointer(e);
+  raycaster.setFromCamera(pointer, camera);
+  const targets = pickTargets();
+  const hit = raycaster.intersectObjects(targets, false)[0];
+  if (!hit) return;
+  const snapped = snapToFeature(hit.point.clone());
+  if (selectedPoints.some(p => p.distanceTo(snapped) < 1e-4)) {
+    el.status.textContent = '该点已选，请选其他点';
+    return;
+  }
+  selectedPoints.push(snapped);
+  addPointMarker(snapped);
+  if (selectedPoints.length === 3) {
+    const a = selectedPoints[0], b = selectedPoints[1], c = selectedPoints[2];
+    const cross = new THREE.Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a));
+    if (cross.lengthSq() < 1e-8) {
+      selectedPoints.pop();
+      clearPointMarkers();
+      selectedPoints.forEach(p => addPointMarker(p));
+      el.status.textContent = '三点共线，请重新选第三点';
+      updatePickedCount();
+      return;
+    }
+    cross.normalize();
+    overrideNormal = cross;
+    state.offset = cross.dot(a);
+    el.off.value = state.offset;
+    drawPointTriangle();
+    syncSliderFromNormal(cross);
+    el.status.textContent = '三点定面完成 · 拖动圆环可沿法向微调';
+    updateAll();
+  } else {
+    el.status.textContent = '已选 ' + selectedPoints.length + '/3 个点';
+  }
+  updatePickedCount();
+}
+
+function clearPoints() {
+  selectedPoints = [];
+  overrideNormal = null;
+  clearPointMarkers();
+  updatePickedCount();
+  updateAll();
+}
+
+function setMode(m) {
+  state.mode = m;
+  document.getElementById('modeSlide').classList.toggle('active', m === 'slide');
+  document.getElementById('modePoints').classList.toggle('active', m === 'points');
+  document.getElementById('pickHint').style.display = m === 'points' ? 'block' : 'none';
+  const dis = m === 'points';
+  el.rotX.disabled = dis; el.rotY.disabled = dis; el.rotZ.disabled = dis;
+  const isCustom = state.kind === 'custom';
+  document.getElementById('editPanel').style.display = (isCustom && m === 'slide') ? 'block' : 'none';
+  if (m === 'points') clearHover();
+  if (m === 'slide') clearPoints();
+}
+
+function setEditTool(t) {
+  editTool = t;
+  document.getElementById('toolAdd').classList.toggle('active', t === 'add');
+  document.getElementById('toolRemove').classList.toggle('active', t === 'remove');
+  document.getElementById('toolPaint').classList.toggle('active', t === 'paint');
+  document.getElementById('paintPanel').style.display = t === 'paint' ? 'block' : 'none';
+}
+
+function setPaintMode(m) {
+  paintMode = m;
+  document.getElementById('paintWhole').classList.toggle('active', m === 'whole');
+  document.getElementById('paintFace').classList.toggle('active', m === 'face');
+}
+
+function renderSwatches() {
+  const wrap = document.getElementById('swatches');
+  wrap.innerHTML = '';
+  PAINT_SWATCHES.forEach(hex => {
+    const sw = document.createElement('button');
+    sw.className = 'swatch' + (hex === paintColor ? ' active' : '');
+    sw.style.background = hex;
+    sw.title = hex;
+    sw.addEventListener('click', () => {
+      paintColor = hex;
+      document.getElementById('paintCustom').value = hex;
+      document.getElementById('paintColorLabel').textContent = hex;
+      renderSwatches();
+    });
+    wrap.appendChild(sw);
+  });
+}
+
+function resize() {
+  const w = viewer.clientWidth, h = viewer.clientHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+window.addEventListener('resize', resize);
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+rebuildSolid('cube');
+bindUI();
+resize();
+updateAll();
+animate();
+</script>
+</body>
+</html>
