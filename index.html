@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>截面切割演示器 · 三点定面 · 组合体</title>
 <style>
 * { margin:0; padding:0; box-sizing:border-box; }
@@ -36,15 +36,50 @@ button.reset:hover { background:#0d5c48; }
 .cell-btn.disabled { opacity:0.25; cursor:default; outline:none; }
 .swatch { width:22px; height:22px; border-radius:4px; border:2px solid #e2e8f0; cursor:pointer; }
 .swatch.active { border-color:#0f172a; transform:scale(1.15); }
+
+#panelToggle {
+  display:none; position:absolute; top:12px; right:12px; z-index:30;
+  width:44px; height:44px; border-radius:10px; border:1px solid #e2e8f0;
+  background:rgba(255,255,255,0.94); color:#1e293b; font-size:20px; line-height:1;
+  cursor:pointer; box-shadow:0 2px 10px rgba(15,23,42,0.14);
+  -webkit-tap-highlight-color:transparent;
+}
+#panelToggle:active { background:#e2e8f0; }
+
+/* 平板：双栏保留，面板压缩 */
+@media (min-width:861px) and (max-width:1150px) {
+  #panel { width:280px; padding:16px 14px; }
+  #status { font-size:12px; padding:6px 12px; }
+}
+
+/* 手机：全屏 3D + 抽屉式面板 */
+@media (max-width:860px) {
+  #app { position:relative; display:block; }
+  #viewer { width:100%; height:100vh; height:100dvh; }
+  #panel {
+    position:absolute; top:0; right:0; bottom:0; z-index:20;
+    width:min(82vw, 340px); padding:16px 14px;
+    box-shadow:-8px 0 28px rgba(15,23,42,0.2);
+    transform:translateX(106%); transition:transform .28s ease;
+  }
+  #panel.open { transform:translateX(0); }
+  #panelToggle { display:block; }
+  h1 { font-size:15px; }
+  .sub { font-size:11px; }
+  #status { left:10px; bottom:10px; font-size:12px; padding:6px 10px; max-width:65%; }
+  .geoBtn { font-size:12px; padding:6px 0; }
+  button.reset { font-size:12px; padding:8px 0; }
+}
 </style>
 </head>
 <body>
 <div id="app">
   <div id="viewer">
     <div id="status">截面：—</div>
+    <button id="panelToggle" aria-label="控制面板">☰</button>
   </div>
   <div id="panel">
-    <h1>截面切割演示器 <span style="font-size:11px; color:#94a3b8; font-weight:400">v2.9</span></h1>
+    <h1>截面切割演示器 <span style="font-size:11px; color:#94a3b8; font-weight:400">v3.0</span></h1>
     <div class="sub">拖动红色圆环沿法向移动切面，实时观察截面形状</div>
 
     <div class="sec">几何体</div>
@@ -150,8 +185,8 @@ button.reset:hover { background:#0d5c48; }
     </div>
 
     <div class="tips">
-      左键拖动空白处：旋转视角<br>
-      滚轮：缩放<br>
+      拖动空白：旋转视角（触屏单指）<br>
+      滚轮 / 双指捏合：缩放<br>
       拖动 <span class="hl">红色圆环</span>：切面沿法向移动<br>
       <span class="hl">三点定面</span>：点击表面选 3 点 → 自动生成切面<br>
       组合体中 <span class="hit">橙色方块</span> = 被切面穿过的方块<br>
@@ -1364,6 +1399,13 @@ function resize() {
   renderer.setSize(w, h);
 }
 window.addEventListener('resize', resize);
+
+const panelToggle = document.getElementById('panelToggle');
+const panelEl = document.getElementById('panel');
+panelToggle.addEventListener('click', () => {
+  const open = panelEl.classList.toggle('open');
+  panelToggle.textContent = open ? '✕' : '☰';
+});
 
 function animate() {
   requestAnimationFrame(animate);
