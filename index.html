@@ -77,9 +77,12 @@ button.reset:hover { background:#0d5c48; }
   <div id="viewer">
     <div id="status">截面：—</div>
     <button id="panelToggle" aria-label="控制面板">☰</button>
+    <div id="visitBadge" style="display:none; position:absolute; top:52px; right:14px; background:rgba(30,41,59,0.9); color:#fbbf24; font-size:14px; font-weight:500; padding:6px 14px; border-radius:20px; box-shadow:0 2px 12px rgba(15,23,42,0.2); z-index:35; transition:opacity .3s">
+      访问次数：<span id="visitCount">0</span>
+    </div>
   </div>
   <div id="panel">
-    <h1>截面切割演示器 <span style="font-size:11px; color:#94a3b8; font-weight:400">v3.0</span></h1>
+    <h1>截面切割演示器 <span id="verLabel" style="font-size:11px; color:#94a3b8; font-weight:400; cursor:pointer; user-select:none" title="连续点击 5 次查看访问计数">v3.1</span></h1>
     <div class="sub">拖动红色圆环沿法向移动切面，实时观察截面形状</div>
 
     <div class="sec">几何体</div>
@@ -182,6 +185,10 @@ button.reset:hover { background:#0d5c48; }
         <div class="blockList" id="blockList"></div>
       </span>
       <span class="badge" id="badgeSingle">—</span>
+    </div>
+
+    <div id="cubeCount" style="display:none; margin-top:8px; padding:8px 10px; background:#f0fdf4; border:1px solid #86efac; border-radius:8px; font-size:13px; color:#166534">
+      组成：<b id="cubeCountVal">0</b> 个小立方体
     </div>
 
     <div class="tips">
@@ -368,10 +375,13 @@ function rebuildSolid(kind) {
   activeTriangles = null;
   if (kind.startsWith('blocks-')) {
     rebuildBlocks(kind);
+    updateCubeCount(kind);
   } else if (kind === 'custom') {
     rebuildCustomBlocks(customCells);
+    updateCubeCount(customCells.length);
   } else {
     const geo = geometryFor(kind);
+    updateCubeCount(null);
     const mat = new THREE.MeshPhongMaterial({
       color: 0x9cc7f5, transparent: true, opacity: 0.6,
       side: THREE.DoubleSide, specular: 0x222222, shininess: 40
@@ -1117,6 +1127,20 @@ function cellExists(c) { return customCells.some(x => cellKey(x) === cellKey(c))
 
 function refreshCellCount() {
   document.getElementById('cellCount').textContent = customCells.length;
+  updateCubeCount(customCells.length);
+}
+
+function updateCubeCount(n) {
+  const el = document.getElementById('cubeCount');
+  if (typeof n === 'number') {
+    el.style.display = 'block';
+    document.getElementById('cubeCountVal').textContent = n;
+  } else if (typeof n === 'string' && BLOCK_PRESETS[n]) {
+    el.style.display = 'block';
+    document.getElementById('cubeCountVal').textContent = BLOCK_PRESETS[n].cells.length;
+  } else {
+    el.style.display = 'none';
+  }
 }
 
 function rebuildFromCustom() {
@@ -1418,6 +1442,29 @@ bindUI();
 resize();
 updateAll();
 animate();
+
+// —— 访问计数器 ——
+(function () {
+  const key = 'xsec_visit_count';
+  let count = parseInt(localStorage.getItem(key) || '0', 10) + 1;
+  localStorage.setItem(key, count);
+  document.getElementById('visitCount').textContent = count;
+
+  let clickTimer = null, clickCnt = 0;
+  const verLabel = document.getElementById('verLabel');
+  verLabel.addEventListener('click', () => {
+    clickCnt++;
+    if (clickTimer) clearTimeout(clickTimer);
+    if (clickCnt >= 5) {
+      const badge = document.getElementById('visitBadge');
+      badge.style.display = 'block'; badge.style.opacity = '1';
+      clickCnt = 0;
+      setTimeout(() => { badge.style.opacity = '0'; setTimeout(() => badge.style.display = 'none', 350); }, 3000);
+    } else {
+      clickTimer = setTimeout(() => { clickCnt = 0; }, 2000);
+    }
+  });
+})();
 </script>
 </body>
 </html>
